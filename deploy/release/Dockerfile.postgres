@@ -17,6 +17,10 @@ RUN go mod download && go mod verify \
 FROM postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
 RUN --mount=type=secret,id=proxy_ca,required=true \
     SSL_CERT_FILE=/run/secrets/proxy_ca apk upgrade --no-cache
+# SEC-R04-A: exact candidate version, not a production security approval.
+RUN installed="$(apk info -v)" \
+    && printf '%s\n' "$installed" | grep -Fx 'libcrypto3-3.5.10-r0' \
+    && printf '%s\n' "$installed" | grep -Fx 'libssl3-3.5.10-r0'
 COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
 COPY --from=gosu-build /out/gosu-buildinfo.txt /usr/share/doc/gosu-buildinfo.txt
 COPY --from=gosu-build /out/LICENSE /usr/share/licenses/gosu/LICENSE

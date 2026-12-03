@@ -1,5 +1,9 @@
 FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
 RUN --mount=type=secret,id=proxy_ca,required=true SSL_CERT_FILE=/run/secrets/proxy_ca apk upgrade --no-cache && apk del --no-network curl
+# SEC-R04-A: exact candidate version, not a production security approval.
+RUN installed="$(apk info -v)" \
+    && printf '%s\n' "$installed" | grep -Fx 'libcrypto3-3.5.10-r0' \
+    && printf '%s\n' "$installed" | grep -Fx 'libssl3-3.5.10-r0'
 COPY deploy/gateway/nginx.conf /etc/nginx/nginx.conf
 # TLS keys/CA are runtime-owned inputs; never bake credentials into images.
 EXPOSE 8443
