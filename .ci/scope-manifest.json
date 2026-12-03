@@ -3849,6 +3849,26 @@
       "classification": "SHARED_SECURITY",
       "disposition": "RUN",
       "reason": "Mandatory SH-02 HTTPS health, hosted isolation and exact-image deployment safety regression"
+    },
+    "tests/test_sec_r04_collector_profile.py::test_exact_candidate_has_no_runtime_authority": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_collector_profile.py::test_unknown_scope_rejected": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_collector_profile.py::test_wrong_digest_rejected": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_collector_profile.py::test_wrong_or_ambiguous_version_rejected": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
     }
   }
 }
