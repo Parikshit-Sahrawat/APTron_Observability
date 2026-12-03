@@ -14,3 +14,7 @@ Hosted acceptance required:
 - ARM64 remains separately qualified; this candidate targets existing hosted x86_64 verification.
 
 Status: source candidate only. Actual package installation, rescans and compatibility remain pending hosted evidence.
+
+## R01: hosted parity regression correction
+
+Initial candidate 03268d3b470b5b85434ab703a9c91e8803e6eef7, hosted run 47146636657: all eight image evidence jobs succeeded; coverage PASS. Gate reports 4 runtime + 4 migration + 113 UAT + 109 Collector severe matches, zero severe in four other roles (230 total); exact scan fingerprint comparison still needed. All eight roles remain production blocked. Staging eligibility failed on expired policy. Jobs 144396334412, 144396337503 and 144396336435 failed at two historical source parity tests, before Compose startup. Preserve historical candidate Dockerfile; explicitly compare full instructions after adding exactly the required OpenSSL assertion at the unique anchor. No broad filter, no deletion of assertions. Connector-based source comparison matched both actual Dockerfiles and rejected missing/wrong version; local full repository tests unavailable. Frontend audit artifact 15745729904 (SHA256 14a767ee6c8fec996518c1995033bd002667aa6af0df98c3b12ad104878c554f) runtime 0, full tree cross-spawn Critical and minimatch High (also Moderate advisory); separate dependency remediation, not suppressed. No exception renewal, gate modification, merge or production authorization.
