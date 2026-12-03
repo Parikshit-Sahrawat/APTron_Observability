@@ -3849,6 +3849,11 @@
       "classification": "SHARED_SECURITY",
       "disposition": "RUN",
       "reason": "Mandatory SH-02 HTTPS health, hosted isolation and exact-image deployment safety regression"
+    },
+    "tests/test_sec_r04_sqlite_probe.py::test_synthetic_probe_does_not_authorize_package_or_release": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
     }
   }
 }
