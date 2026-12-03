@@ -82,3 +82,103 @@ jobs:
       - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Temporary, non-required qualification job. Existing audit jobs use the
+  # committed lockfile unchanged; this job cannot authorize release or merge.
+  frontend-patch-candidate:
+    if: github.event_name == 'pull_request' && github.head_ref == 'feat/sec-r04-frontend-dependency-qualification-20261204'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Generate bounded lockfile from official registry
+        run: |
+          set -euo pipefail
+          mkdir -p ../qualification-evidence
+          cp package-lock.json ../qualification-evidence/original-lock.json
+          npm view cross-spawn@7.1.2 --json --registry=https://registry.npmjs.org > ../qualification-evidence/cross-spawn.json
+          npm view minimatch@11.0.10 --json --registry=https://registry.npmjs.org > ../qualification-evidence/minimatch.json
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          if (p.overrides.eslint.minimatch !== '11.0.1' ||
+              p.overrides.eslint['@eslint/config-array'].minimatch !== '11.0.1') throw Error('Unexpected manifest');
+          p.overrides.eslint.minimatch = '11.0.10';
+          p.overrides.eslint['@eslint/config-array'].minimatch = '11.0.10';
+          p.overrides.eslint['cross-spawn'] = '7.1.2';
+          fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          cp package.json package-lock.json ../qualification-evidence/
+          git diff -- package.json package-lock.json > ../qualification-evidence/candidate.patch
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const old = JSON.parse(fs.readFileSync('../qualification-evidence/original-lock.json','utf8'));
+          const next = JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const allowed = /(?:^|\/)node_modules\/(?:cross-spawn|minimatch|@isaacs\/nonrecursive-glob-match|brace-expansion|balanced-match|path-key|shebang-command|shebang-regex|which|isexe)$/;
+          for (const key of new Set([...Object.keys(old.packages), ...Object.keys(next.packages)])) {
+            if (JSON.stringify(old.packages[key]) !== JSON.stringify(next.packages[key])) {
+              assert(key === '' || allowed.test(key), 'Unrelated lockfile delta: '+key);
+              console.log('Changed:', key, old.packages[key]?.version, next.packages[key]?.version);
+            }
+          }
+          for (const name of ['cross-spawn','minimatch']) {
+            const expected = name === 'cross-spawn' ? '7.1.2' : '11.0.10';
+            const nodes = Object.entries(next.packages).filter(([k]) => k.endsWith('node_modules/'+name));
+            assert(nodes.length > 0);
+            for (const [key,value] of nodes) {
+              assert.equal(value.version,expected,key);
+              assert(value.integrity?.startsWith('sha512-'),key);
+              assert(value.resolved?.startsWith('https://registry.npmjs.org/'),key);
+            }
+          }
+          NODE
+      - name: Clean install and compatibility tests
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund --registry=https://registry.npmjs.org
+          npm ls cross-spawn minimatch --all | tee ../qualification-evidence/tree.txt
+          node --input-type=module - <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createRequire} from 'node:module';
+          import {minimatch, escape} from 'minimatch';
+          const require = createRequire(import.meta.url);
+          const spawn = require('cross-spawn');
+          const out = spawn.sync(process.execPath, ['-e', "process.stdout.write('ok')"], {encoding:'utf8'});
+          assert.equal(out.status,0);
+          assert.equal(out.stdout,'ok');
+          assert(minimatch('a*b.txt',escape('a*b.txt')));
+          assert(!minimatch('ab.txt',escape('a*b.txt')));
+          assert(minimatch('ui/card/entry.js','ui/*/entry.js'));
+          NODE
+          npm test
+          npm run lint
+          npm run build
+      - name: Both unchanged advisory audits
+        if: always()
+        run: |
+          mkdir -p ../qualification-evidence
+          result=0
+          npm audit --omit=dev --audit-level=moderate --json > ../qualification-evidence/runtime.json || result=1
+          npm audit --audit-level=moderate --json > ../qualification-evidence/all.json || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sec-r04-frontend-candidate-${{ matrix.os }}
+          path: qualification-evidence
+          if-no-files-found: error
