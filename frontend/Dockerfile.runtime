@@ -8,6 +8,10 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build
 FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
 RUN --mount=type=secret,id=proxy_ca,required=true SSL_CERT_FILE=/run/secrets/proxy_ca apk upgrade --no-cache && apk del --no-network curl
+# SEC-R04-A: exact candidate version, not a production security approval.
+RUN installed="$(apk info -v)" \
+    && printf '%s\n' "$installed" | grep -Fx 'libcrypto3-3.5.10-r0' \
+    && printf '%s\n' "$installed" | grep -Fx 'libssl3-3.5.10-r0'
 COPY --from=build /src/dist /usr/share/nginx/html
 COPY nginx.demo.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

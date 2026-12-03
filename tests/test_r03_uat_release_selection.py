@@ -14,7 +14,13 @@ class UATReleaseSelectionTests(TestCase):
     def test_build_source_matches_previously_qualified_legacy_compat_uat(self):
         source=SOURCE.read_text()
         source=source.split("# SEC001-R03D: isolated UAT with a rebuilt",1)[0]
-        self.assertEqual(self.commands(RELEASE.read_text()),self.commands(source))
+        # Preserve historical source; permit only the exact SEC-R04-A assertion
+        # at the unique runtime-base anchor. Compare every other instruction.
+        anchor = "COPY --from=dependencies /install/ /usr/local/\n"
+        probe = "RUN installed=\"$(apk info -v)\" \\\n    && printf '%s\\n' \"$installed\" | grep -Fx 'libcrypto3-3.5.10-r0' \\\n    && printf '%s\\n' \"$installed\" | grep -Fx 'libssl3-3.5.10-r0'\n"
+        self.assertEqual(source.count(anchor), 1)
+        source = source.replace(anchor, probe + anchor, 1)
+        self.assertEqual(self.commands(RELEASE.read_text()), self.commands(source))
 
     def test_legacy_otel_pin_not_silently_upgraded(self):
         s=RELEASE.read_text()

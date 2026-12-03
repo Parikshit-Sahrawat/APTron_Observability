@@ -15,7 +15,13 @@ class BackendReleaseSelectionTests(TestCase):
         src=SOURCE.read_text()
         expected=src.split("FROM python:3.12.16-alpine3.23@",1)[1].split("# Isolated hardened UAT parity target",1)[0]
         expected="FROM python:3.12.16-alpine3.23@"+expected
-        self.assertEqual(self.instructions(RELEASE.read_text()),self.instructions(expected))
+        # Preserve historical source; permit only the exact SEC-R04-A assertion
+        # at the unique runtime-base anchor. Compare every other instruction.
+        anchor = "COPY --from=dependencies /install/ /usr/local/\n"
+        probe = "RUN installed=\"$(apk info -v)\" \\\n    && printf '%s\\n' \"$installed\" | grep -Fx 'libcrypto3-3.5.10-r0' \\\n    && printf '%s\\n' \"$installed\" | grep -Fx 'libssl3-3.5.10-r0'\n"
+        self.assertEqual(expected.count(anchor), 1)
+        expected = expected.replace(anchor, probe + anchor, 1)
+        self.assertEqual(self.instructions(RELEASE.read_text()), self.instructions(expected))
 
     def test_python_base_and_wheel_abi_pinning_are_present(self):
         source=RELEASE.read_text()
