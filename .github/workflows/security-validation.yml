@@ -155,15 +155,20 @@ jobs:
           node --input-type=module - <<'NODE'
           import assert from 'node:assert/strict';
           import {createRequire} from 'node:module';
-          import {minimatch, escape} from 'minimatch';
           const require = createRequire(import.meta.url);
-          const spawn = require('cross-spawn');
+          const eslintRequire = createRequire(require.resolve('eslint'));
+          const configRequire = createRequire(eslintRequire.resolve('@eslint/config-array'));
+          const spawn = eslintRequire('cross-spawn');
           const out = spawn.sync(process.execPath, ['-e', "process.stdout.write('ok')"], {encoding:'utf8'});
           assert.equal(out.status,0);
           assert.equal(out.stdout,'ok');
-          assert(minimatch('a*b.txt',escape('a*b.txt')));
-          assert(!minimatch('ab.txt',escape('a*b.txt')));
-          assert(minimatch('ui/card/entry.js','ui/*/entry.js'));
+          for (const [consumer, load] of [['eslint', eslintRequire], ['@eslint/config-array', configRequire]]) {
+            const {minimatch, escape} = load('minimatch');
+            console.log(consumer, load.resolve('minimatch'));
+            assert(minimatch('a*b.txt',escape('a*b.txt')), consumer);
+            assert(!minimatch('ab.txt',escape('a*b.txt')), consumer);
+            assert(minimatch('ui/card/entry.js','ui/*/entry.js'), consumer);
+          }
           NODE
           npm test
           npm run lint
