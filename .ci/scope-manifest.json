@@ -25,6 +25,21 @@
     ]
   },
   "tests": {
+    "tests/test_sec_r04_generated_config_probe.py::test_rebuilt_identity_mismatch_blocks_before_execution": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_generated_config_probe.py::test_validate_preserves_fixed_filelog_gate_and_synthetic_secret": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_generated_config_probe.py::test_rejected_positive_and_accepted_negative_fail": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
     "backend/tests/test_access_control.py::test_transaction_denial_releases_session_and_authorization_lock": {
       "classification": "UNKNOWN",
       "disposition": "RUN",
