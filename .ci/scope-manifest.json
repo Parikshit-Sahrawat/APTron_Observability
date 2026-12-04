@@ -25,6 +25,21 @@
     ]
   },
   "tests": {
+    "tests/test_sec_r04_generated_config_probe.py::test_rebuilt_identity_mismatch_blocks_before_execution": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_generated_config_probe.py::test_validate_preserves_fixed_filelog_gate_and_synthetic_secret": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_generated_config_probe.py::test_rejected_positive_and_accepted_negative_fail": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
     "backend/tests/test_access_control.py::test_transaction_denial_releases_session_and_authorization_lock": {
       "classification": "UNKNOWN",
       "disposition": "RUN",
@@ -3849,6 +3864,26 @@
       "classification": "SHARED_SECURITY",
       "disposition": "RUN",
       "reason": "Mandatory SH-02 HTTPS health, hosted isolation and exact-image deployment safety regression"
+    },
+    "tests/test_sec_r04_collector_profile.py::test_exact_candidate_has_no_runtime_authority": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_collector_profile.py::test_unknown_scope_rejected": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_collector_profile.py::test_wrong_digest_rejected": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
+    },
+    "tests/test_sec_r04_collector_profile.py::test_wrong_or_ambiguous_version_rejected": {
+      "classification": "UNKNOWN",
+      "disposition": "RUN",
+      "reason": "Retain until assertion-level review; no filename exclusions"
     }
   }
 }
