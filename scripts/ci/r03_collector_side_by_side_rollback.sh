@@ -89,11 +89,38 @@ stop_phase() {
   docker logs "$container" > "$work/$logfile" 2>&1
   docker rm "$container" >/dev/null
 }
+# Count complete post-shutdown logs, including delayed exporter output.
+assert_phase_markers() {
+  local logfile="$1" expected="$2" marker count
+  for marker in SEC001_R03_LEGACY_0_123 SEC001_R03_NEW_0_165 SEC001_R03_BRIDGE_0_163 SEC001_R03_ROLLBACK_0_123; do
+    count="$(awk -v marker="$marker" '{ line=$0; while ((pos=index(line,marker))>0) { n++; line=substr(line,pos+length(marker)) } } END { print n+0 }' "$logfile")" || return 1
+    if [[ "$marker" == "$expected" ]]; then
+      [[ "$count" -eq 1 ]] || { echo "FAIL: $logfile $marker count=$count expected=1" >&2; return 1; }
+    else
+      [[ "$count" -eq 0 ]] || { echo "FAIL: $logfile $marker count=$count expected=0" >&2; return 1; }
+    fi
+  done
+}
+# Exercise the assertion itself before starting any migration phase.
+printf '%s\n' SEC001_R03_LEGACY_0_123 > "$work/assertion-test.log"
+assert_phase_markers "$work/assertion-test.log" SEC001_R03_LEGACY_0_123
+if assert_phase_markers "$work/assertion-test.log" SEC001_R03_NEW_0_165; then
+  echo "FAIL: marker assertion accepted missing/replayed marker" >&2; exit 1
+fi
+printf '%s\n' SEC001_R03_LEGACY_0_123 >> "$work/assertion-test.log"
+if assert_phase_markers "$work/assertion-test.log" SEC001_R03_LEGACY_0_123; then
+  echo "FAIL: marker assertion accepted duplicate marker" >&2; exit 1
+fi
+: > "$work/assertion-test.log"
+if assert_phase_markers "$work/assertion-test.log" SEC001_R03_LEGACY_0_123; then
+  echo "FAIL: marker assertion accepted empty log" >&2; exit 1
+fi
 printf '%s\n' SEC001_R03_LEGACY_0_123 > "$work/events.log"
 chmod 0644 "$work/events.log"
 start_phase "$legacy"
 await_marker SEC001_R03_LEGACY_0_123
 stop_phase "phase-legacy.log"
+assert_phase_markers "$work/phase-legacy.log" SEC001_R03_LEGACY_0_123
 printf '%s\n' SEC001_R03_NEW_0_165 >> "$work/events.log"
 start_phase "$R03_COLLECTOR_IMAGE"
 await_marker SEC001_R03_NEW_0_165
@@ -102,6 +129,7 @@ if docker logs "$container" 2>&1 | grep -Fq SEC001_R03_LEGACY_0_123; then
   exit 1
 fi
 stop_phase "phase-patched.log"
+assert_phase_markers "$work/phase-patched.log" SEC001_R03_NEW_0_165
 # 0.163.2 reads protobuf checkpoints from v0.165, but the
 # filelog.protobufCheckpointEncoding gate became BETA/ON by default in
 # v0.156.0. EXPLICITLY DISABLE IT on the intermediate bridge only so a
@@ -119,6 +147,7 @@ fi
 # Permit two checkpoint polling cycles before a clean stop and JSON handoff.
 sleep 1
 stop_phase "phase-bridge.log"
+assert_phase_markers "$work/phase-bridge.log" SEC001_R03_BRIDGE_0_163
 printf '%s\n' SEC001_R03_ROLLBACK_0_123 >> "$work/events.log"
 start_phase "$legacy"
 await_marker SEC001_R03_ROLLBACK_0_123
@@ -127,5 +156,6 @@ if docker logs "$container" 2>&1 | grep -Eq 'SEC001_R03_(LEGACY_0_123|NEW_0_165|
   exit 1
 fi
 stop_phase "phase-rollback.log"
+assert_phase_markers "$work/phase-rollback.log" SEC001_R03_ROLLBACK_0_123
 echo "PASS: isolated 0.123 -> patched 0.165 -> 0.163.2 JSON bridge (protobuf encoding explicitly disabled) -> 0.123 with retained filelog offsets"
 echo "REVIEW_ONLY: 0.163.2 bridge is NOT a qualified final image; central receipt durability, tenant identity, HA, TLS rotation and production rollback are NOT certified"
