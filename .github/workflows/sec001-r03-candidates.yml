@@ -607,6 +607,28 @@ jobs:
           (root/"sec001-r03-uat-patched"/"comparison.json").write_text(json.dumps(report,indent=2)+"\n")
           print("PASS: patched UAT candidate improved in the same Syft/Grype run; NOT release eligible",report)
           PY
+      - name: Retrieve same-run rebuilt Collector scan for generated-config qualification
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sec001-r03-candidate-otel-contrib-r03-rebuilt
+          path: ${{ runner.temp }}/r04-rebuilt-scan
+      - name: Validate actual generated APTron configurations against reviewed candidate bytes
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_sec_r04_generated_config_probe.py' -v
+          image_id="$(cat "$RUNNER_TEMP/r03-uat-patched.id")"
+          test "$(docker image inspect --format '{{.Id}}' "$image_id")" = "$image_id"
+          docker run --rm --network none --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777 \
+            --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges \
+            --workdir /app -e PYTHONPATH=/app:/qualification \
+            -v "$PWD/scripts/ci:/qualification:ro" \
+            -v "$RUNNER_TEMP/r03-patched-collector/source-binding.json:/binding.json:ro" \
+            -v "$RUNNER_TEMP/r04-rebuilt-scan:/collector-scan:ro" \
+            -v "$RUNNER_TEMP/sec001-r03-uat-patched:/uat-scan:ro" \
+            --entrypoint python "$image_id" /qualification/sec_r04_generated_config_probe.py \
+            --source "$(git rev-parse HEAD)" --image "$image_id" \
+            > "$RUNNER_TEMP/sec001-r03-uat-patched/generated-config-qualification.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
