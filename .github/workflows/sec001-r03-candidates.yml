@@ -662,7 +662,7 @@ jobs:
           from app.security.access_control import authorize_route
           assert sys.version_info[:2] == (3,12) and os.geteuid() == 10001 and app.title
           assert ("ENABLE_SESSION",) in sqlite3.connect(":memory:").execute("PRAGMA compile_options").fetchall()
-          libs = {pathlib.Path(line.split(maxsplit=5)[5]).resolve() for line in open("/proc/self/maps") if len(line.split(maxsplit=5)) == 6 and "/libsqlite3.so" in line}
+          libs = {pathlib.Path(line.rstrip("\n").split(maxsplit=5)[5]).resolve() for line in open("/proc/self/maps") if len(line.split(maxsplit=5)) == 6 and "/libsqlite3.so" in line}
           assert libs
           for lib in libs:
               owner=subprocess.check_output(["rpm","-qf","--qf","%{NAME}-%{VERSION}-%{RELEASE}",str(lib)],text=True)
