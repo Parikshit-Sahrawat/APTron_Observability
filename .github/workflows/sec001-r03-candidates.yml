@@ -615,3 +615,113 @@ jobs:
             ${{ runner.temp }}/sec001-r03-uat-patched
             !${{ runner.temp }}/sec001-r03-uat-patched/grype-cache/**
           if-no-files-found: warn
+
+  sqlite-alma-backend-qualification:
+    name: sqlite-alma-backend-qualification (${{ matrix.target }}) (NO DEPLOY)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [runtime, migration, uat]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install existing locked scanners
+        run: python scripts/ci/install_scanners.py "$RUNNER_TEMP/scanners"
+      - name: Build isolated application candidate
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/sqlite-alma"
+          mkdir -p "$evidence"
+          git rev-parse HEAD > "$evidence/source.sha"
+          docker build --platform linux/amd64 --target "$TARGET" \
+            --secret id=proxy_ca,src=/etc/ssl/certs/ca-certificates.crt \
+            --iidfile "$evidence/image.id" \
+            -f backend/Dockerfile.sqlite-r04-alma-qualification .
+          docker image inspect "$(cat "$evidence/image.id")" > "$evidence/image-inspect.json"
+      - name: Verify nonroot application ABI and actual loaded library ownership
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/sqlite-alma"
+          image="$(cat "$evidence/image.id")"
+          docker run --rm --network none --entrypoint python "$image" \
+            /usr/local/share/aptron/sec_r04_sqlite_probe.py > "$evidence/sqlite-probe.json"
+          docker run --rm --network none --entrypoint python "$image" -c '
+          import os, sqlite3, subprocess, sys, ssl, psycopg, sqlalchemy, fastapi, uvicorn, pathlib
+          from app.main import app
+          from app.security.access_control import authorize_route
+          assert sys.version_info[:2] == (3,12) and os.geteuid() == 10001 and app.title
+          assert ("ENABLE_SESSION",) in sqlite3.connect(":memory:").execute("PRAGMA compile_options").fetchall()
+          libs = {pathlib.Path(line.rstrip("\n").split(maxsplit=5)[5]).resolve() for line in open("/proc/self/maps") if len(line.split(maxsplit=5)) == 6 and "/libsqlite3.so" in line}
+          assert libs
+          for lib in libs:
+              owner=subprocess.check_output(["rpm","-qf","--qf","%{NAME}-%{VERSION}-%{RELEASE}",str(lib)],text=True)
+              assert owner == "sqlite-libs-3.46.1-7.el10_3", (lib,owner)
+          print("Application ABI and loaded SQLite RPM ownership PASS")
+          ' > "$evidence/abi.log"
+          docker run --rm --network none --entrypoint rpm "$image" -V sqlite sqlite-libs
+          if [[ "$TARGET" == uat ]]; then
+            docker run --rm --network none --entrypoint /usr/local/bin/otelcol-contrib "$image" --version | grep -F '0.123.0'
+          fi
+      - name: Verify PostgreSQL connectivity and migration on disposable data
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/sqlite-alma"
+          image="$(cat "$evidence/image.id")"
+          net="sqlite-alma-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$TARGET"
+          db="$net-db"
+          cleanup() {
+            docker rm -f "$db" >/dev/null 2>&1 || true
+            docker network rm "$net" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker network create --internal "$net"
+          docker run -d --name "$db" --network "$net" \
+            -e POSTGRES_PASSWORD=sec001-disposable-only \
+            postgres:17-alpine@sha256:3540c0362c809df084ffac0ae69fe794515f9de92692f02178bcdce0ef0302ac
+          ready=false
+          for i in $(seq 1 60); do
+            if docker exec "$db" psql -U postgres -d postgres -Atqc 'SELECT 1' 2>/dev/null | grep -qx 1; then ready=true; break; fi
+            sleep 1
+          done
+          test "$ready" = true
+          docker run --rm --network "$net" -e "DATABASE_URL=postgresql://postgres:sec001-disposable-only@$db:5432/postgres" \
+            --entrypoint python "$image" -c 'import os,psycopg; c=psycopg.connect(os.environ["DATABASE_URL"]); assert c.execute("SELECT 42").fetchone()==(42,); c.close()'
+          if [[ "$TARGET" != runtime ]]; then
+            docker run --rm --network "$net" \
+              -e "DATABASE_URL=postgresql+psycopg://postgres:sec001-disposable-only@$db:5432/postgres" \
+              --entrypoint python "$image" -m alembic upgrade head
+            docker exec "$db" psql -U postgres -d postgres -Atqc 'SELECT version_num FROM alembic_version' | tee "$evidence/alembic-version.txt" | grep -q .
+          fi
+      - name: Generate exact-image evidence even if application checks fail
+        if: always()
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/sqlite-alma"
+          image="$(cat "$evidence/image.id")"
+          export GRYPE_DB_CACHE_DIR="$RUNNER_TEMP/sqlite-alma-grype-cache"
+          "$RUNNER_TEMP/scanners/syft" "docker:$image" \
+            -o "cyclonedx-json=$evidence/sbom.cdx.json" \
+            -o "syft-json=$evidence/sbom.syft.json"
+          "$RUNNER_TEMP/scanners/grype" db update
+          "$RUNNER_TEMP/scanners/grype" db status -o json > "$evidence/grype-db.json"
+          "$RUNNER_TEMP/scanners/grype" "sbom:$evidence/sbom.syft.json" -o json > "$evidence/grype.json"
+          python scripts/ci/sec_r04_sqlite_scan_check.py "$evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sec-r04-sqlite-alma-${{ matrix.target }}
+          path: ${{ runner.temp }}/sqlite-alma/
+          if-no-files-found: error

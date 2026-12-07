@@ -1,0 +1,80 @@
+# SEC-R04-B1 alternative official-distro package experiment, linux/amd64 only.
+# Isolated backend qualification targets only; no release or approved base migration.
+# Source: https://errata.almalinux.org/10/ALSA-2026-104829.html (2026-12-01)
+# Vendor advisory explicitly lists CVE-2026-119373, -119374, -119379, -119586.
+# Official Alpine v3.23 still lists 3.53.4-r0; never mix RPM and APK packages.
+# Build from repository root with --platform linux/amd64 -f this file.
+# Exact public Docker Official Image amd64 manifest:
+FROM otel/opentelemetry-collector-contrib:0.123.0@sha256:e39311df1f3d941923c00da79ac7ba6269124a870ee87e3c3ad24d60f8aee4d2 AS legacy_telemetry
+FROM docker.io/library/almalinux:10@sha256:c2c2bc66b35d7c160d5f36a2fdb101a14f1ef826fe484bc71ad2a913ce8fdc03 AS sqlite_qualification
+RUN set -eu; \
+    test "$(uname -m)" = x86_64; \
+    mkdir -p /tmp/sqlite-rpms; \
+    dnf -y --setopt=gpgcheck=1 install --downloadonly --downloaddir=/tmp/sqlite-rpms \
+        sqlite-3.46.1-7.el10_3.x86_64 sqlite-libs-3.46.1-7.el10_3.x86_64 python3; \
+    cd /tmp/sqlite-rpms; \
+    printf '%s\n' \
+        '5d70fed18f59fb4a81dfc4ec9c6329810fd08abd7b7ea78db36bd206a9972696  sqlite-3.46.1-7.el10_3.x86_64.rpm' \
+        'aec158f74a40ce29ac49682139abcdd8195c1de5e8dc6fbb9ec82c8703aa76e1  sqlite-libs-3.46.1-7.el10_3.x86_64.rpm' \
+        | sha256sum -c -; \
+    dnf -y --setopt=gpgcheck=1 --setopt=localpkg_gpgcheck=1 install /tmp/sqlite-rpms/*.rpm; \
+    test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' sqlite)" = 3.46.1-7.el10_3; \
+    test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' sqlite-libs)" = 3.46.1-7.el10_3; \
+    rpm -V sqlite sqlite-libs; \
+    rpm -qf /usr/lib64/libsqlite3.so.0; \
+    dnf clean all; \
+    rm -rf /tmp/sqlite-rpms
+COPY scripts/ci/sec_r04_sqlite_probe.py /usr/local/share/aptron/sec_r04_sqlite_probe.py
+USER 10001:10001
+RUN python3 /usr/local/share/aptron/sec_r04_sqlite_probe.py
+# Existing probe intentionally reports SYNTHETIC_SMOKE_ONLY and release_eligible=false.
+# Require exact-image Syft/CycloneDX/Grype, linked-library verification,
+# session extension and application/PG migration/RBAC tests separately.
+CMD ["python3", "/usr/local/share/aptron/sec_r04_sqlite_probe.py"]
+
+FROM sqlite_qualification AS dependencies
+USER 0
+WORKDIR /build
+COPY backend/requirements*.txt backend/bootstrap_pip.py backend/pip-bootstrap.json ./
+RUN python3 -c 'import sys; assert sys.version_info[:2] == (3, 12)' \
+    && python3 -m venv --without-pip /opt/venv
+RUN --mount=type=secret,id=proxy_ca,required=true \
+    PIP_CERT=/run/secrets/proxy_ca /opt/venv/bin/python bootstrap_pip.py
+RUN --mount=type=secret,id=proxy_ca,required=true \
+    PIP_CERT=/run/secrets/proxy_ca /opt/venv/bin/python -m pip install \
+    --no-cache-dir --only-binary=:all: -r requirements-providers.txt -r requirements-hosts.txt \
+    && /opt/venv/bin/python -m pip check \
+    && /opt/venv/bin/python -m pip uninstall -y pip
+
+FROM sqlite_qualification AS runtime_base
+USER 0
+COPY --from=dependencies /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:${PATH}" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY backend/app/ app/
+COPY backend/scripts/ scripts/
+RUN chmod -R a+rX /app /opt/venv
+USER 10001:10001
+
+FROM runtime_base AS runtime
+EXPOSE 8000
+CMD ["python", "-m", "scripts.run_api"]
+
+FROM runtime_base AS migration
+USER 0
+COPY backend/migrations/ /app/migrations/
+COPY backend/alembic.ini /app/alembic.ini
+RUN chmod -R a+rX /app/migrations /app/alembic.ini
+USER 10001:10001
+CMD ["python", "-m", "alembic", "upgrade", "head"]
+
+FROM migration AS uat
+USER 0
+COPY --from=legacy_telemetry /otelcol-contrib /usr/local/bin/otelcol-contrib
+RUN chmod 0755 /usr/local/bin/otelcol-contrib
+ENV OPSCONTROL_OTEL_BINARY=/usr/local/bin/otelcol-contrib
+USER 10001:10001
+EXPOSE 8000
+CMD ["python", "-m", "scripts.run_api"]
+
+FROM sqlite_qualification AS package_probe
