@@ -1,0 +1,32 @@
+# SEC-R04-B1 alternative official-distro package experiment, linux/amd64 only.
+# NOT a backend image, release target, Alpine package, or approved base migration.
+# Source: https://errata.almalinux.org/10/ALSA-2026-104829.html (2026-12-01)
+# Vendor advisory explicitly lists CVE-2026-119373, -119374, -119379, -119586.
+# Official Alpine v3.23 still lists 3.53.4-r0; never mix RPM and APK packages.
+# Build from repository root with --platform linux/amd64 -f this file.
+# Exact public Docker Official Image amd64 manifest:
+FROM docker.io/library/almalinux:10@sha256:c2c2bc66b35d7c160d5f36a2fdb101a14f1ef826fe484bc71ad2a913ce8fdc03
+RUN set -eu; \
+    test "$(uname -m)" = x86_64; \
+    mkdir -p /tmp/sqlite-rpms; \
+    dnf -y --setopt=gpgcheck=1 install --downloadonly --downloaddir=/tmp/sqlite-rpms \
+        sqlite-3.46.1-7.el10_3.x86_64 sqlite-libs-3.46.1-7.el10_3.x86_64 python3; \
+    cd /tmp/sqlite-rpms; \
+    printf '%s\n' \
+        '5d70fed18f59fb4a81dfc4ec9c6329810fd08abd7b7ea78db36bd206a9972696  sqlite-3.46.1-7.el10_3.x86_64.rpm' \
+        'aec158f74a40ce29ac49682139abcdd8195c1de5e8dc6fbb9ec82c8703aa76e1  sqlite-libs-3.46.1-7.el10_3.x86_64.rpm' \
+        | sha256sum -c -; \
+    dnf -y --setopt=gpgcheck=1 --setopt=localpkg_gpgcheck=1 install /tmp/sqlite-rpms/*.rpm; \
+    test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' sqlite)" = 3.46.1-7.el10_3; \
+    test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' sqlite-libs)" = 3.46.1-7.el10_3; \
+    rpm -V sqlite sqlite-libs; \
+    rpm -qf /usr/lib64/libsqlite3.so.0; \
+    dnf clean all; \
+    rm -rf /tmp/sqlite-rpms
+COPY scripts/ci/sec_r04_sqlite_probe.py /usr/local/share/aptron/sec_r04_sqlite_probe.py
+USER 10001:10001
+RUN python3 /usr/local/share/aptron/sec_r04_sqlite_probe.py
+# Existing probe intentionally reports SYNTHETIC_SMOKE_ONLY and release_eligible=false.
+# Require exact-image Syft/CycloneDX/Grype, linked-library verification,
+# session extension and application/PG migration/RBAC tests separately.
+CMD ["python3", "/usr/local/share/aptron/sec_r04_sqlite_probe.py"]
