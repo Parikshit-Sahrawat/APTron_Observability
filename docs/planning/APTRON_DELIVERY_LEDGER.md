@@ -108,3 +108,11 @@ Main remains unmodified by this run. No merge or release action was taken.
 3. Retrieve and parse all eight per-image SBOM/license artifacts on the newest exact candidate; map severe findings and license gaps to exact image digests.
 4. Continue SQLite Alma candidate hosted build/signature/ABI/session/WAL/migration qualification without changing deployed Alpine bases.
 5. Prepare the exception-free staging dossier and request actual independent policy/security/legal decisions; no SH-02 until all applicable prerequisites pass.
+
+
+## Additional failure-log evidence — 2026-12-17 07:45 IST
+
+- #124 Tier-C image policy job 146198934834 (run 47686234108) downloaded all eight role artifacts, then rejected the unchanged policy. Visible log explicitly marks frontend, postgres, ingestion-gateway and production-frontend BLOCKED because License/NOTICE review is pending; otel-contrib BLOCKED with 109 unresolved High/Critical/unknown matches. Backend runtime/migration/UAT also remain blocked in the complete policy output; this is not a clean eight-image release. The same run's staging eligibility job 146198934774 emitted STAGING_BLOCKED / 'Staging policy expired' / production_eligible=false. Actual three-container staging is not authorized by that run.
+- #126 API/browser failure job 153893155417 (run 49930695309) passed existing backup/restore, 9-group V1.6 workflow, 14-group authenticated HTTP authorization and five-group Chromium authorization, then failed at the unchanged ci_scope_acceptance.mjs assertion requiring zero Incidents buttons in primary navigation. This directly matches the source defect corrected in #127. No result from #127's new CI is read or assumed.
+- #126 aggregate image policy job 153894196555 failed because image-evidence was failure; it is a dependent gate result, not an independent defect. #126 dependency audit job 153893154482 failed after locked npm ci succeeded and both audit commands returned nonzero; its artifact is separate from the #125 artifact already parsed.
+- This cycle does not establish exact severe counts for all eight images, and does not verify any gate closure. The #124 SBOM log is a policy summary only; retrieve the eight image-level reports and bind them to exact image digests before updating counts.
