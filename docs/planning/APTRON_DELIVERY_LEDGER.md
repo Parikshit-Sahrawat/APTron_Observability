@@ -89,3 +89,22 @@ Main remains unmodified by this run. No merge or release action was taken.
 3. PD12 SQLite: run the isolated AlmaLinux package qualification on hosted Docker for exact #125 head; do not alter production base or active Collector pin until provenance, ABI, FTS5/session, WAL/recovery, migrations, regression and image scans pass.
 4. PD13: prepare exception-free policy dossier and seek the actual independent staging decision; the expired 30 November exception remains invalid.
 5. Keep PD04 scheduled-job adapter work as the next feature lane after the urgent PD11 regression; do not starve product coding behind unchanged policy gates.
+
+
+## Execution notes — 2026-12-17 07:45 IST
+
+- Retrieved and parsed artifact 16019190511 from run 47724230865. ZIP SHA-256 verified against the ledger's recorded digest. runtime.json has 0 findings; all.json has 1 Critical and 1 High vulnerability group: cross-spawn affected below 7.1.1 (three advisories) and minimatch affected through 11.0.7 (two advisories). The report is tied to #125's earlier candidate bcd14ed0950b7258e750d1a2da3ad730a79d435a; it does not test #124's fixed two-file tree. This confirms the stack/base mismatch, not a new #124 regression.
+- Read active AGENTS.md on the #124 integration candidate: one bounded workstream per draft PR; no direct main writes, merge, force-push, auto-merge, bypass or CI polling. Main's TopNav source was independently inspected.
+- PD11 code remediation: root cause of the existing negative scope failure was confirmed in main source: TopNav.jsx listed Incidents; permissions.js exposed incidents.view; App.jsx rendered NativeIncidents. Created draft PR #127, head 639d2c71f17861655872db768fd037a6d338117f, removing the dedicated Incidents navigation/route/render while preserving Alerts and historical backend records. Existing negative browser assertion was not changed. Hosted CI is pending; no browser acceptance is claimed.
+- #124 remains at e2ca7532c0e5d2143b1988280449bfbf7cff9296; fresh workflow inventory has 17 successful and 2 failed workflows: image SBOM/license policy and staging eligibility. #125 remains at 9198d9b553ee602d90d518b47bc2c26896aa07a0; its fresh evidence includes the npm findings above, eight-role policy failure and expired staging-policy failure. Counts are workflow runs, not a substitute for the 13 required-context evaluation.
+- Release-gate register remains: CI REMEDIATING; npm REMEDIATING; SQLite TEST_PENDING (hosted qualification still required); eight-image SBOM/security REMEDIATING; staging INDEPENDENT_REVIEW_PENDING (expired 30 Nov exception not renewed); licensing INDEPENDENT_REVIEW_PENDING; protected main OPEN. No gate became VERIFIED.
+- Execution environment: local shell Docker/Podman/nerdctl remains unavailable; no installation attempted. Authorized hosted runner is the only accepted Docker/Compose execution path. No staging was run in this cycle.
+- New verified progress: exact advisory names/ranges recovered from the archived artifact; root cause for the excluded Incidents navigation confirmed and bounded corrective code committed in #127. Tests on #127 are pending hosted CI. No merge, policy change, independent approval or release claim.
+
+## Next executable actions
+
+1. Let #127's existing source/scope/browser checks execute; inspect only completed failures and preserve the zero-Incidents assertion.
+2. Qualify #124 independently with both npm audits on its exact tree; do not use #125's artifact as #124 evidence.
+3. Retrieve and parse all eight per-image SBOM/license artifacts on the newest exact candidate; map severe findings and license gaps to exact image digests.
+4. Continue SQLite Alma candidate hosted build/signature/ABI/session/WAL/migration qualification without changing deployed Alpine bases.
+5. Prepare the exception-free staging dossier and request actual independent policy/security/legal decisions; no SH-02 until all applicable prerequisites pass.
